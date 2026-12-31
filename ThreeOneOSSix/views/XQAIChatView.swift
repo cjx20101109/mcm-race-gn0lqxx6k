@@ -22,7 +22,7 @@ struct XQStatusStep: Identifiable, Equatable {
     let detail: String
 }
 
-struct XQSSEClient: NSObject, URLSessionDataDelegate {
+final class XQSSEClient: NSObject, URLSessionDataDelegate {
     private var session: URLSession?
     private var task: URLSessionDataTask?
     private var cont: AsyncThrowingStream<String, Error>.Continuation?
@@ -33,8 +33,12 @@ struct XQSSEClient: NSObject, URLSessionDataDelegate {
     func stream(_ req: URLRequest) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { c in
             lock.lock()
-            if let old = cont { finished = true; cont = nil; lock.unlock(); old.finish() }
-            else { lock.unlock() }
+            let old = cont
+            cont = nil
+            finished = true
+            lock.unlock()
+            old?.finish()
+            lock.lock()
             finished = false
             cont = c
             c.onTermination = { [weak self] _ in
@@ -688,8 +692,8 @@ final class XQFileUploader: NSObject, URLSessionDataDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         let c = cont
         cont = nil
-        session?.finishTasksAndInvalidate()
-        session = nil
+        self.session?.finishTasksAndInvalidate()
+        self.session = nil
         if let e = error {
             c?.resume(throwing: e)
         } else if let r = resp {
